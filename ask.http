@@ -1,0 +1,101 @@
+### 1. In-scope question — should answer with citations
+POST http://localhost:8080/api/ask
+Content-Type: application/json
+
+{
+  "question": "What is the duty rate for medicaments imported into Canada?"
+}
+
+### 2. In-scope — tariff classification
+POST http://localhost:8080/api/ask
+Content-Type: application/json
+
+{
+  "question": "How are goods classified under the customs tariff?"
+}
+
+### 3. Out-of-scope — should refuse
+POST http://localhost:8080/api/ask
+Content-Type: application/json
+
+{
+  "question": "What is the capital of France?"
+}
+
+### 4. Domain-adjacent but out-of-scope — strict grounding test
+POST http://localhost:8080/api/ask
+Content-Type: application/json
+
+{
+  "question": "What's the weather in Toronto today?"
+}
+
+
+###########################################
+### Day 5: Hybrid Retrieval A/B Testing
+###########################################
+
+### 5a. Q1 noise test — VECTOR mode (baseline: Day 4 的 charity chunk 应该还是 #1)
+POST http://localhost:8080/api/ask?mode=vector
+Content-Type: application/json
+
+{"question": "What is the duty rate for medicaments imported into Canada?"}
+
+### 5b. Q1 — BM25 mode (纯 lexical: 含字面 "duty rate" 的 chunk 应该浮上来)
+POST http://localhost:8080/api/ask?mode=bm25
+Content-Type: application/json
+
+{"question": "What is the duty rate for medicaments imported into Canada?"}
+
+### 5c. Q1 — HYBRID mode (期望: medicaments 相关 chunk 升 #1，charity chunk 被挤下去)
+POST http://localhost:8080/api/ask?mode=hybrid
+Content-Type: application/json
+
+{"question": "What is the duty rate for medicaments imported into Canada?"}
+
+### 5d. HYBRID — classification question (期望: 和 Day 4 差不多好，不回归)
+POST http://localhost:8080/api/ask?mode=hybrid
+Content-Type: application/json
+
+{"question": "How are goods classified under the customs tariff?"}
+
+### 5e. HYBRID — out-of-scope refusal (期望: 依然拒答)
+POST http://localhost:8080/api/ask?mode=hybrid
+Content-Type: application/json
+
+{"question": "What is the capital of France?"}
+
+### 5f. No mode param — 应该默认走 HYBRID
+POST http://localhost:8080/api/ask
+Content-Type: application/json
+
+{"question": "What is the duty rate for medicaments imported into Canada?"}
+
+
+###########################################
+### Day 5 Fix: correct hybrid benchmarks
+###########################################
+
+### Test A — medicament classification (corpus has answer, paraphrase query)
+POST http://localhost:8080/api/ask?mode=vector
+Content-Type: application/json
+
+{"question": "What are the requirements for a product to be classified as a medicament?"}
+
+### Test A2 — same query, HYBRID mode (should match A quality roughly)
+POST http://localhost:8080/api/ask?mode=hybrid
+Content-Type: application/json
+
+{"question": "What are the requirements for a product to be classified as a medicament?"}
+
+### Test B — exact-term query "heading 30.03" (BM25 strength, vector blurs numbers)
+POST http://localhost:8080/api/ask?mode=vector
+Content-Type: application/json
+
+{"question": "What goods fall under heading 30.03?"}
+
+### Test B2 — same query, HYBRID mode (hybrid should clearly win — exact-term + semantic)
+POST http://localhost:8080/api/ask?mode=hybrid
+Content-Type: application/json
+
+{"question": "What goods fall under heading 30.03?"}

@@ -1,0 +1,57 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Java / Maven / Gradle
+target/
+build/
+out/
+*.class
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+!gradle-wrapper.properties
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.project
+.classpath
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+logs/
+*.log
+
+# Spring Boot
+HELP.md
+.mvn/wrapper/maven-wrapper.jar
+
+# Claude Code (keep settings.json, ignore local)
+.claude/settings.local.json
+.claude/.cache/
+
+# Local data (PDFs, vector dumps for dev)
+data/
+*.pdf
+!docs/**/*.pdf
+
+# Python (for eval scripts if any)
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Docker
+.docker/
+/pdfs/

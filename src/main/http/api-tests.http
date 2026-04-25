@@ -1,0 +1,42 @@
+### Health check — Spring Boot + DB status
+GET http://localhost:8080/actuator/health
+Accept: application/json
+
+### Ping — minimal Claude test
+GET http://localhost:8080/api/ping?q=Say OK in one word
+
+### Ping — real question
+GET http://localhost:8080/api/ping?q=What is a customs declaration in one sentence
+
+### Ping — Chinese (test Unicode handling)
+GET http://localhost:8080/api/ping?q=用一句话解释什么是海关关税
+
+### Ping — longer reasoning (tests max_tokens behavior)
+GET http://localhost:8080/api/ping?q=List 5 things Canada Border Services Agency (CBSA) does, in bullet points
+
+### Ingest PDF
+POST http://localhost:8080/api/ingest/d10-14-30-eng.pdf
+
+### Ingest d11-4-2 (Proof of Origin, medium)
+POST http://localhost:8080/api/ingest/d11-4-2-eng.pdf
+
+### Ingest d17-1-10 (Customs coding, BIG — ~70+ chunks expected)
+POST http://localhost:8080/api/ingest/d17-1-10-eng.pdf
+
+### Ingest — small 1
+POST http://localhost:8080/api/ingest/d9-1-11-eng.pdf
+
+### Ingest — small 2
+POST http://localhost:8080/api/ingest/d13-1-1-eng.pdf
+
+### Ingest — medium 1
+POST http://localhost:8080/api/ingest/d6-2-3-eng.pdf
+
+### Ingest — medium 2
+POST http://localhost:8080/api/ingest/d10-13-1-eng.pdf
+
+### Ingest — large 1
+POST http://localhost:8080/api/ingest/d11-11-3-eng.pdf
+
+### Ingest — large 2
+POST http://localhost:8080/api/ingest/d1-7-1-eng.pdf

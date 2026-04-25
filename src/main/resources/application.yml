@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: customs-rag
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/customs}
+    username: ${DB_USER:customs}
+    password: ${DB_PASSWORD:customs_dev_pw}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+    open-in-view: false
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+
+app:
+  anthropic:
+    api-key: ${ANTHROPIC_API_KEY:}
+    model: claude-sonnet-4-6
+    max-tokens: 2048
+    temperature: 0.2
+
+logging:
+  level:
+    com.chrisgu.customsrag: DEBUG
+    dev.langchain4j: INFO
