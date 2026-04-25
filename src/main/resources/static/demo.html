@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Customs RAG Assistant</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            margin: 0;
+            padding: 24px;
+            background: #f5f5f7;
+            color: #1d1d1f;
+        }
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 320px;
+            gap: 24px;
+        }
+        .header {
+            grid-column: 1 / -1;
+            margin-bottom: 8px;
+        }
+        h1 { margin: 0 0 4px 0; font-size: 24px; }
+        .subtitle { color: #6e6e73; font-size: 14px; }
+
+        .input-row {
+            grid-column: 1 / -1;
+            display: flex;
+            gap: 8px;
+        }
+        input[type="text"] {
+            flex: 1;
+            padding: 12px 16px;
+            font-size: 15px;
+            border: 1px solid #d2d2d7;
+            border-radius: 10px;
+            background: white;
+        }
+        select, button {
+            padding: 12px 20px;
+            font-size: 15px;
+            border: 1px solid #d2d2d7;
+            border-radius: 10px;
+            background: white;
+            cursor: pointer;
+        }
+        button {
+            background: #0071e3;
+            color: white;
+            border: none;
+            font-weight: 500;
+        }
+        button:hover { background: #0077ed; }
+        button:disabled { background: #b0b0b5; cursor: not-allowed; }
+
+        .answer-pane, .citations-pane {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid #e5e5ea;
+            min-height: 400px;
+        }
+        .answer-pane h3, .citations-pane h3 {
+            margin: 0 0 12px 0;
+            font-size: 13px;
+            color: #6e6e73;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        #answer {
+            font-size: 15px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+        }
+        .cursor {
+            display: inline-block;
+            width: 8px;
+            height: 16px;
+            background: #0071e3;
+            animation: blink 1s infinite;
+            vertical-align: text-bottom;
+            margin-left: 2px;
+        }
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0; }
+        }
+
+        .citation {
+            border-left: 3px solid #0071e3;
+            padding: 8px 12px;
+            margin-bottom: 10px;
+            background: #f5f5f7;
+            border-radius: 0 6px 6px 0;
+            font-size: 13px;
+        }
+        .citation .filename {
+            font-weight: 600;
+            color: #1d1d1f;
+        }
+        .citation .meta {
+            color: #6e6e73;
+            font-size: 11px;
+            margin: 2px 0 6px 0;
+        }
+        .citation .snippet {
+            color: #424245;
+            line-height: 1.4;
+        }
+        .latency {
+            font-size: 12px;
+            color: #6e6e73;
+            margin-top: 12px;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>Customs RAG Assistant</h1>
+        <div class="subtitle">CBSA D-Memoranda · streaming retrieval-augmented Q&A</div>
+    </div>
+
+    <div class="input-row">
+        <input type="text" id="question" placeholder="e.g. How are goods classified under the customs tariff?"
+               value="How are goods classified under the customs tariff?" />
+        <select id="mode">
+            <option value="hybrid" selected>hybrid</option>
+            <option value="vector">vector</option>
+            <option value="bm25">bm25</option>
+        </select>
+        <button id="askBtn" onclick="ask()">Ask</button>
+    </div>
+
+    <div class="answer-pane">
+        <h3>Answer</h3>
+        <div id="answer"></div>
+        <div class="latency" id="latency"></div>
+    </div>
+
+    <div class="citations-pane">
+        <h3>Sources</h3>
+        <div id="citations"></div>
+    </div>
+</div>
+
+<script>
+    let currentEventSource = null;
+
+    function ask() {
+        const question = document.getElementById('question').value.trim();
+        if (!question) return;
+
+        const mode = document.getElementById('mode').value;
+        const btn = document.getElementById('askBtn');
+        const answerEl = document.getElementById('answer');
+        const citationsEl = document.getElementById('citations');
+        const latencyEl = document.getElementById('latency');
+
+        // Reset UI
+        answerEl.innerHTML = '<span class="cursor"></span>';
+        citationsEl.innerHTML = '<em style="color:#6e6e73;font-size:13px">retrieving...</em>';
+        latencyEl.textContent = '';
+        btn.disabled = true;
+        btn.textContent = 'Streaming...';
+
+        // Close any existing connection
+        if (currentEventSource) currentEventSource.close();
+
+        // Open new SSE connection
+        const url = `/api/ask/stream?q=${encodeURIComponent(question)}&mode=${mode}`;
+        const es = new EventSource(url);
+        currentEventSource = es;
+
+        let answerText = '';
+
+        es.addEventListener('citations', (e) => {
+            const citations = JSON.parse(e.data);
+            citationsEl.innerHTML = citations.map(c => `
+                <div class="citation">
+                    <div class="filename">[${c.index}] ${c.filename}</div>
+                    <div class="meta">chunk ${c.chunkIndex} · score ${c.similarity.toFixed(4)}</div>
+                    <div class="snippet">${escapeHtml(c.snippet)}</div>
+                </div>
+            `).join('');
+        });
+
+        es.addEventListener('token', (e) => {
+            answerText += e.data;
+            answerEl.innerHTML = escapeHtml(answerText) + '<span class="cursor"></span>';
+        });
+
+        es.addEventListener('done', (e) => {
+            const { latencyMs } = JSON.parse(e.data);
+            answerEl.innerHTML = escapeHtml(answerText);
+            latencyEl.textContent = `Total: ${latencyMs}ms`;
+            es.close();
+            btn.disabled = false;
+            btn.textContent = 'Ask';
+        });
+
+        es.onerror = (err) => {
+            console.error('SSE error', err);
+            answerEl.innerHTML = escapeHtml(answerText) +
+                '\n\n<em style="color:#d93025">Connection error or timeout.</em>';
+            es.close();
+            btn.disabled = false;
+            btn.textContent = 'Ask';
+        };
+    }
+
+    function escapeHtml(s) {
+        const div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+    }
+
+    // Allow Enter key to submit
+    document.getElementById('question').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') ask();
+    });
+</script>
+</body>
+</html>

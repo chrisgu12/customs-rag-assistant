@@ -57,6 +57,78 @@ public class AskService {
     private final ObjectMapper objectMapper = new ObjectMapper();   // ← 还有这行
 
     public AskResponse ask(String question, RetrievalMode mode) {
+        RetrievedChunk.RagContext ctx = prepareRagContext(question, mode);
+
+        List<dev.langchain4j.data.message.ChatMessage> messages = new ArrayList<>();
+        messages.addAll(ctx.systemMsg());
+        messages.addAll(ctx.userMsg());
+
+        String answer = chatModel.chat(messages).aiMessage().text();
+        return new AskResponse(answer, ctx.citations());
+    }
+
+    public SseEmitter askStream(String question, RetrievalMode mode) {
+        SseEmitter emitter = new SseEmitter(60_000L);
+        long startTime = System.currentTimeMillis();
+
+        RetrievedChunk.RagContext ctx;
+        try {
+            ctx = prepareRagContext(question, mode);
+        } catch (Exception e) {
+            emitter.completeWithError(e);
+            return emitter;
+        }
+
+        try {
+            emitter.send(SseEmitter.event()
+                    .name("citations")
+                    .data(objectMapper.writeValueAsString(ctx.citations())));
+        } catch (IOException  e) {
+            emitter.completeWithError(e);
+            return emitter;
+        }
+
+        List<dev.langchain4j.data.message.ChatMessage> messages = new ArrayList<>();
+        messages.addAll(ctx.systemMsg());
+        messages.addAll(ctx.userMsg());
+
+        streamingChatModel.chat(messages, new StreamingChatResponseHandler() {
+            @Override
+            public void onPartialResponse(String token) {
+                try {
+                    emitter.send(SseEmitter.event()
+                            .name("token")
+                            .data(token));
+                } catch (IOException e) {
+                    emitter.completeWithError(e);
+                }
+            }
+
+            @Override
+            public void onCompleteResponse(ChatResponse response) {
+                try {
+                    long latencyMs = System.currentTimeMillis() - startTime;
+                    emitter.send(SseEmitter.event()
+                            .name("done")
+                            .data("{\"latencyMs\":" + latencyMs + "}"));
+                    emitter.complete();
+                } catch (IOException e) {
+                    emitter.completeWithError(e);
+                }
+            }
+
+            @Override
+            public void onError(Throwable error) {
+                log.error("streaming error", error);
+                emitter.completeWithError(error);
+            }
+        });
+
+        return emitter;
+    }
+
+
+    private RetrievedChunk.RagContext prepareRagContext(String question, RetrievalMode mode) {
         List<RetrievedChunk> retrieved = switch (mode) {
             case VECTOR -> vectorSearch(question, TOP_K);
             case BM25   -> bm25Search(question, TOP_K);
@@ -70,27 +142,21 @@ public class AskService {
 
         String contextBlock = buildContextBlock(retrieved);
         String systemPrompt = """
-                You are a customs regulations assistant answering questions about CBSA D-Memoranda.
+            You are a customs regulations assistant answering questions about CBSA D-Memoranda.
 
-                Rules:
-                1. Answer ONLY using the provided context below.
-                2. If the context does not contain the answer, reply exactly: "I don't have that information in the regulations."
-                3. Cite sources using bracket notation [1], [2], etc. matching the context chunk numbers.
-                4. Do not invent regulation numbers, tariff codes, or section references that are not in the context.
-                5. Be concise and professional.
-                """;
-
+            Rules:
+            1. Answer ONLY using the provided context below.
+            2. If the context does not contain the answer, reply exactly: "I don't have that information in the regulations."
+            3. Cite sources using bracket notation [1], [2], etc. matching the context chunk numbers.
+            4. Do not invent regulation numbers, tariff codes, or section references that are not in the context.
+            5. Be concise and professional.
+            """;
         String userPrompt = """
-                Context:
-                %s
+            Context:
+            %s
 
-                Question: %s
-                """.formatted(contextBlock, question);
-
-        String answer = chatModel.chat(List.of(
-                SystemMessage.from(systemPrompt),
-                UserMessage.from(userPrompt)
-        )).aiMessage().text();
+            Question: %s
+            """.formatted(contextBlock, question);
 
         List<AskResponse.Citation> citations = new ArrayList<>();
         for (int i = 0; i < retrieved.size(); i++) {
@@ -99,8 +165,15 @@ public class AskService {
                     i + 1, r.filename(), r.chunkIndex(), r.score(),
                     snippet(r.content())));
         }
-        return new AskResponse(answer, citations);
+
+        return new RetrievedChunk.RagContext(
+                retrieved,
+                List.of(SystemMessage.from(systemPrompt)),
+                List.of(UserMessage.from(userPrompt)),
+                citations
+        );
     }
+
 
     // ---------- Vector branch ----------
     private List<RetrievedChunk> vectorSearch(String question, int limit) {
@@ -232,6 +305,6 @@ public class AskService {
                 : joined;
     }
 
-    
+
 }
 
